@@ -132,12 +132,14 @@ class GuardAccessibilityService : AccessibilityService() {
         running = true
         handler.post(tick)
         handler.postDelayed(limitTick, 10_000)
+        try { registerReceiver(screenOff, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF)) } catch (_: Exception) {}
     }
 
     override fun onDestroy() {
         running = false
         handler.removeCallbacks(tick)
         handler.removeCallbacks(limitTick)
+        try { unregisterReceiver(screenOff) } catch (_: Exception) {}
         super.onDestroy()
     }
 
@@ -196,6 +198,22 @@ class GuardAccessibilityService : AccessibilityService() {
             return
         }
 
+        // Apps con NIP (para los hijos).
+        if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            if (com.candado.app.core.NipLock.bloqueada(pkg)) {
+                val t = SystemClock.uptimeMillis()
+                if (t - lastKick > 600) {
+                    lastKick = t
+                    performGlobalAction(GLOBAL_ACTION_HOME)
+                    startActivity(Intent(this, com.candado.app.ui.NipGateActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("pkg", pkg))
+                }
+                return
+            }
+            // Al pasar a otra app normal (o al inicio), las apps con NIP se vuelven a cerrar.
+            if (pkg !in com.candado.app.core.NipLock.apps && esAppDeUsuario(pkg)) com.candado.app.core.NipLock.cerrarPorCambio()
+        }
+
         val isSettings = pkg in SETTINGS_PKGS
         val needSettings = isSettings && (Guard.dnsVpnGuardActive() || Guard.settingsGuardActive())
         val needWords = !isSettings && Guard.keywordsActive() && !isKeyboard(pkg)
@@ -223,6 +241,22 @@ class GuardAccessibilityService : AccessibilityService() {
             val kw = Store.keywords.map { norm(it) }.firstOrNull { it.isNotBlank() && containsWord(text, it) }
             if (kw != null) kick("palabra", kw, goBack = true)
         }
+    }
+
+    private val launchCache = HashMap<String, Boolean>()
+    private var homePkg: String? = null
+
+    /** Apps con ícono o el inicio: las que el usuario abre a propósito (no diálogos del sistema). */
+    private fun esAppDeUsuario(pkg: String): Boolean {
+        if (homePkg == null) homePkg = try {
+            packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
+        } catch (e: Exception) { null }
+        if (pkg == homePkg) return true
+        return launchCache.getOrPut(pkg) { packageManager.getLaunchIntentForPackage(pkg) != null }
+    }
+
+    private val screenOff = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context, i: Intent) { com.candado.app.core.NipLock.cerrarTodas() }
     }
 
     private fun isKeyboard(pkg: String) = pkg.contains("inputmethod") || pkg.contains("keyboard") || pkg.contains("honeyboard")

@@ -57,6 +57,14 @@
             android:taskAffinity="com.candado.app.focus" />
 
         <activity
+            android:name=".ui.NipGateActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.candado.app.nip"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".ui.VpnConsentActivity"
             android:exported="false"
             android:excludeFromRecents="true" />

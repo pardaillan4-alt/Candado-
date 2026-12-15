@@ -89,8 +89,18 @@ fun AppsScreen() {
         installed + extra.sortedBy { it.label.lowercase() }
     }
 
+    var modoNip by remember { mutableStateOf(false) }
+
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!modoNip) Button(onClick = {}, Modifier.weight(1f)) { Text("🔒 Con candado") }
+            else OutlinedButton(onClick = { modoNip = false }, Modifier.weight(1f)) { Text("🔒 Con candado") }
+            if (modoNip) Button(onClick = {}, Modifier.weight(1f)) { Text("🔐 Con NIP") }
+            else OutlinedButton(onClick = { modoNip = true }, Modifier.weight(1f)) { Text("🔐 Con NIP") }
+        }
+        Hint(if (modoNip) "Con NIP: tú las abres con tu NIP; tus hijos no." else "Con candado: no se abren ni para ti mientras el candado esté cerrado.")
+        if (modoNip) { NipAppsPanel(apps); return@Column }
         if (!open) Hint("🔒 Hay candado en Apps: puedes agregar apps, pero quitar requiere abrirlo.", Danger)
         else Hint("Marca las apps que quieres bloquear. Luego ponles candado en la pestaña Candados.")
         OutlinedTextField(
