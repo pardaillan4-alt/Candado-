@@ -39,6 +39,37 @@ object NipLock {
         return ok
     }
 
+    // ---- Código de recuperación (se manda por correo a uno mismo) ----
+    private const val ALFABETO = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+    private fun normalizar(c: String) = c.uppercase().filter { it.isLetterOrDigit() }
+
+    fun tieneRecuperacion() = Store.prefs.getString("nip_rec_hash", null) != null
+
+    var correo: String
+        get() = Store.prefs.getString("nip_correo", "") ?: ""
+        set(v) { Store.prefs.edit().putString("nip_correo", v).apply() }
+
+    /** Genera un código nuevo (el anterior deja de servir) y lo devuelve para mandarlo por correo. */
+    fun nuevoCodigoRecuperacion(): String {
+        val rnd = java.security.SecureRandom()
+        val raw = (1..12).map { ALFABETO[rnd.nextInt(ALFABETO.length)] }.joinToString("")
+        val salt = Crypto.newSalt()
+        Store.prefs.edit().putString("nip_rec_salt", salt).putString("nip_rec_hash", Crypto.hash(raw, salt)).apply()
+        return raw.chunked(4).joinToString("-")
+    }
+
+    /** Usa las mismas esperas que el NIP para que no se pueda adivinar. */
+    fun verificarRecuperacion(codigo: String): Boolean {
+        if (esperaMs() > 0) return false
+        val ok = Crypto.verify(normalizar(codigo), Store.prefs.getString("nip_rec_salt", "") ?: "", Store.prefs.getString("nip_rec_hash", null))
+        val e = Store.prefs.edit()
+        if (ok) e.putInt("nip_fails", 0).remove("nip_rec_hash") // un solo uso
+        else e.putInt("nip_fails", Store.prefs.getInt("nip_fails", 0) + 1).putLong("nip_last_fail", Guard.now())
+        e.apply()
+        return ok
+    }
+
     @Volatile private var ultimaApertura = 0L
 
     @Synchronized fun abrir(pkg: String) { abiertas += pkg; ultimaApertura = android.os.SystemClock.uptimeMillis() }
