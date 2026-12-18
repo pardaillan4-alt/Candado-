@@ -134,6 +134,21 @@ class GuardAccessibilityService : AccessibilityService() {
         return false
     }
 
+    /** Revisa cada 2 s: Facebook cambia a /reel/ sin recargar y el video no genera eventos. */
+    private val reelsTick = object : Runnable {
+        override fun run() {
+            try {
+                val p = fgPkg
+                val pm = getSystemService(POWER_SERVICE) as android.os.PowerManager
+                if (Store.blockReels && pm.isInteractive && (p in FB_APPS || p in com.candado.app.core.Limits.NAVEGADORES)) {
+                    ultimoScanReel = 0
+                    revisarReels(p)
+                }
+            } catch (_: Exception) {}
+            handler.postDelayed(this, 2_000)
+        }
+    }
+
     private fun leerHost(pkg: String): String {
         val root = rootInActiveWindow ?: return ""
         for (id in URL_IDS) {
@@ -200,6 +215,7 @@ class GuardAccessibilityService : AccessibilityService() {
         running = true
         handler.post(tick)
         handler.postDelayed(limitTick, 10_000)
+        handler.postDelayed(reelsTick, 2_000)
         try { registerReceiver(screenOff, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF)) } catch (_: Exception) {}
     }
 
@@ -207,6 +223,7 @@ class GuardAccessibilityService : AccessibilityService() {
         running = false
         handler.removeCallbacks(tick)
         handler.removeCallbacks(limitTick)
+        handler.removeCallbacks(reelsTick)
         try { unregisterReceiver(screenOff) } catch (_: Exception) {}
         super.onDestroy()
     }
