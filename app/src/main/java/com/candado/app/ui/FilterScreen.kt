@@ -129,6 +129,14 @@ fun FilterScreen() {
         Hint("Si una app de trabajo (punto de venta, banco, terminal) no se conecta con el filtro encendido, agrégala aquí: se conectará directo. No agregues navegadores. Agregar requiere el candado del filtro abierto; quitar siempre se puede.")
         WorkAppsPicker(filtroOpen)
 
+        SectionTitle("Reels de Facebook")
+        Hint("Te saca de los Reels (videos cortos) en la app de Facebook y en facebook.com, pero te deja usar el resto. Para tu página del negocio usa mejor Meta Business Suite, que no tiene Reels. Requiere el Vigilante.")
+        val appsOpen = Guard.isOpen(Target.APPS)
+        if (!appsOpen) Hint("🔒 Con candado en Apps: se puede activar, pero no apagar.", Danger)
+        SwitchRow("Bloquear Reels de Facebook", Store.blockReels) { on ->
+            if (on) Store.blockReels = true else loosen(appsOpen) { Store.blockReels = false }
+        }
+
         SectionTitle("Palabras prohibidas en pantalla")
         if (!palabrasOpen) Hint("🔒 Con candado: puedes agregar palabras, no quitarlas.", Danger)
         SwitchRow("Cerrar cualquier pantalla que muestre estas palabras", Store.keywordsEnabled) { on ->

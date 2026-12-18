@@ -66,6 +66,74 @@ class GuardAccessibilityService : AccessibilityService() {
     private val URL_IDS = listOf("url_bar", "url_field", "location_bar_edit_text", "mozac_browser_toolbar_url_view", "url", "search_box_text", "address_bar_edit_text")
 
     /** Lee la dirección de la barra del navegador y devuelve el dominio (ej. m.youtube.com). */
+    /** Dirección completa de la barra del navegador (sin https://), o "". */
+    private fun leerUrl(pkg: String): String {
+        val root = rootInActiveWindow ?: return ""
+        for (id in URL_IDS) {
+            val n = try { root.findAccessibilityNodeInfosByViewId("$pkg:id/$id") } catch (e: Exception) { null }
+            val t = n?.firstOrNull()?.text?.toString()?.trim()?.lowercase()
+            if (!t.isNullOrEmpty() && t.contains('.')) return t.removePrefix("https://").removePrefix("http://").removePrefix("www.")
+        }
+        return ""
+    }
+
+    // ---- Reels de Facebook ----
+    private val FB_APPS = setOf("com.facebook.katana", "com.facebook.lite")
+    private val REEL_SENALES = listOf("audio original", "original audio", "usar audio", "use audio", "usar este audio", "remix", "crear reel", "create reel")
+    private var ultimoReel = 0L
+    private var ultimoScanReel = 0L
+
+    /** ¿La pantalla actual de Facebook es el visor o la pestaña de Reels? */
+    private fun pantallaDeReels(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        var reelPalabra = false
+        var senal = false
+        var pestanaReels = false
+        fun walk(n: AccessibilityNodeInfo?, d: Int) {
+            if (n == null || d > 30 || (pestanaReels) || (reelPalabra && senal)) return
+            val t = (n.text?.toString() ?: "") + " " + (n.contentDescription?.toString() ?: "")
+            val low = norm(t)
+            if (low.contains("reel")) {
+                reelPalabra = true
+                // Pestaña "Reels" / "Video" seleccionada en la barra de Facebook.
+                if (n.isSelected && low.trim().length < 40) pestanaReels = true
+            }
+            if (REEL_SENALES.any { low.contains(it) }) senal = true
+            for (i in 0 until n.childCount) walk(n.getChild(i), d + 1)
+        }
+        walk(root, 0)
+        return pestanaReels || (reelPalabra && senal)
+    }
+
+    private fun sacarDeReels(dondeHome: Boolean) {
+        val t = SystemClock.uptimeMillis()
+        if (t - ultimoReel < 1500) return
+        ultimoReel = t
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        if (dondeHome) performGlobalAction(GLOBAL_ACTION_HOME)
+        handler.post { android.widget.Toast.makeText(this, "🔒 Reels bloqueados por Candado", android.widget.Toast.LENGTH_SHORT).show() }
+    }
+
+    /** Revisa Facebook (app o web) y saca de los Reels. Devuelve true si actuó. */
+    private fun revisarReels(pkg: String): Boolean {
+        if (!Store.blockReels || Guard.paused(com.candado.app.data.Target.APPS)) return false
+        val t = SystemClock.uptimeMillis()
+        if (t - ultimoScanReel < 700) return false
+        ultimoScanReel = t
+        if (pkg in FB_APPS) {
+            if (pantallaDeReels()) { sacarDeReels(false); return true }
+        } else if (pkg in com.candado.app.core.Limits.NAVEGADORES) {
+            val u = leerUrl(pkg)
+            val host = u.substringBefore('/')
+            val path = "/" + u.substringAfter('/', "")
+            if ((host == "facebook.com" || host.endsWith(".facebook.com") || host == "fb.watch") &&
+                (path.startsWith("/reel") || path.startsWith("/watch") || host == "fb.watch")) {
+                sacarDeReels(false); return true
+            }
+        }
+        return false
+    }
+
     private fun leerHost(pkg: String): String {
         val root = rootInActiveWindow ?: return ""
         for (id in URL_IDS) {
@@ -197,6 +265,8 @@ class GuardAccessibilityService : AccessibilityService() {
             kick("app", pkg, goBack = false)
             return
         }
+
+        if (revisarReels(pkg)) return
 
         // Apps con NIP (para los hijos).
         if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {

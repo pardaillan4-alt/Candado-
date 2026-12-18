@@ -67,6 +67,11 @@ object Store {
         get() = prefs.getStringSet("work_allowed", null)?.toSet() ?: WORK_DEFAULTS
         set(v) = putSet("work_allowed", v)
 
+    /** Sacar de los Reels de Facebook (app y navegador). */
+    var blockReels: Boolean
+        get() = prefs.getBoolean("block_reels", false)
+        set(v) = putBool("block_reels", v)
+
     var filterEnabled: Boolean
         get() = prefs.getBoolean("filter", false)
         set(v) = putBool("filter", v)
